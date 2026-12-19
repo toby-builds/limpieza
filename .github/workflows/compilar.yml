@@ -1,0 +1,112 @@
+name: Compilar Limpieza
+
+# Compila la app, la firma con la llave permanente y deja el APK en la rama apk.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "flujos/**"
+      - "ci/**"
+      - "**.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: compilar-main
+  cancel-in-progress: true
+
+jobs:
+  compilar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Descargar la fuente
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Preparar Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Preparar el SDK de Android
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+
+      - name: Instalar la plataforma y las build-tools
+        run: |
+          SDKM=$(command -v sdkmanager || printf '%s/cmdline-tools/latest/bin/sdkmanager' "$ANDROID_HOME")
+          test -x "$SDKM"
+          "$SDKM" 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0'
+
+      - name: Llave de firma
+        env:
+          FIRMA_B64: ${{ secrets.ANDROID_SIGNING_B64 }}
+        run: |
+          set -e
+          if [ -z "${FIRMA_B64:-}" ]; then
+            echo "Falta el secreto ANDROID_SIGNING_B64 en este repositorio." >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/firma"
+          printf '%s' "$FIRMA_B64" | base64 -d > "$RUNNER_TEMP/firma/firma.tar.gz"
+          tar xzf "$RUNNER_TEMP/firma/firma.tar.gz" -C "$RUNNER_TEMP/firma"
+          {
+            echo "FIXED_SIGNING_STORE_FILE=$RUNNER_TEMP/firma/llave.jks"
+            echo "FIXED_SIGNING_STORE_PASSWORD=$(cat "$RUNNER_TEMP/firma/pass.txt")"
+            echo "FIXED_SIGNING_KEY_ALIAS=$(cat "$RUNNER_TEMP/firma/alias.txt")"
+            echo "FIXED_SIGNING_KEY_PASSWORD=$(cat "$RUNNER_TEMP/firma/pass.txt")"
+          } >> "$GITHUB_ENV"
+
+      - name: Compilar
+        run: |
+          set -o pipefail
+          bash ./gradlew --no-daemon :app:assembleRelease 2>&1 | tee build.log
+
+      - name: Dejar el registro de la compilacion
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -f build.log ]; then
+            rm -rf "$RUNNER_TEMP/logs" && mkdir -p "$RUNNER_TEMP/logs"
+            tail -c 400000 build.log > "$RUNNER_TEMP/logs/build.log" || true
+            cd "$RUNNER_TEMP/logs"
+            git init -q -b registro-build
+            git -c user.name='toby-builds' -c user.email='370488376+toby-builds@users.noreply.github.com' add -A
+            git -c user.name='toby-builds' -c user.email='370488376+toby-builds@users.noreply.github.com' commit -qm "Registro de la compilacion de Limpieza"
+            git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" registro-build || true
+          fi
+
+      - name: Guardar el APK como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: limpieza
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 5
+
+      - name: Dejar el APK en la rama apk
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          rm -rf "$RUNNER_TEMP/apkrama" && mkdir -p "$RUNNER_TEMP/apkrama"
+          cp "$APK" "$RUNNER_TEMP/apkrama/limpieza-1.5.apk"
+          HUELLA=$("$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$APK" | grep -m1 'SHA-256' | sed 's/.*digest: //')
+          NOMBRE=$("$ANDROID_HOME/build-tools/34.0.0/aapt2" dump badging "$APK" | grep -m1 "versionName" || true)
+          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+          printf 'Limpieza 1.5 (versionCode 6), paquete com.toby.limpieza.\nCompilada por GitHub Actions, corrida %s.\nsha256: %s\nCertificado de firma SHA-256: %s\n%s\n' \
+            "$GITHUB_RUN_ID" "$SHA" "$HUELLA" "$NOMBRE" > "$RUNNER_TEMP/apkrama/LEEME.txt"
+          cd "$RUNNER_TEMP/apkrama"
+          git init -q -b apk
+          git -c user.name='toby-builds' -c user.email='370488376+toby-builds@users.noreply.github.com' add -A
+          git -c user.name='toby-builds' -c user.email='370488376+toby-builds@users.noreply.github.com' commit -qm "APK de Limpieza 1.5"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" apk

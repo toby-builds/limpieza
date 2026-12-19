@@ -1,0 +1,36 @@
+appId: com.toby.limpieza
+---
+- launchApp:
+    clearState: true
+- takeScreenshot: 01-inicio
+- tapOn: "Continuar"
+- waitForAnimationToEnd
+- takeScreenshot: 02-carpetas
+- tapOn: "Elegir otra carpeta…"
+- waitForAnimationToEnd
+- takeScreenshot: 03-selector
+- tapOn: "Downloads"
+- waitForAnimationToEnd
+- tapOn: "Use this folder"
+- waitForAnimationToEnd
+- tapOn: "Allow"
+- waitForAnimationToEnd
+- takeScreenshot: 04-carpeta-elegida
+- tapOn: "Continuar"
+- waitForAnimationToEnd
+- takeScreenshot: 05-intervalo
+- tapOn: "Otra cantidad…"
+- waitForAnimationToEnd
+- takeScreenshot: 06-personalizado
+- eraseText
+- inputText: "5"
+- tapOn: "minutos"
+- tapOn: "Listo"
+- waitForAnimationToEnd
+- takeScreenshot: 07-cinco-minutos
+- tapOn: "Continuar"
+- waitForAnimationToEnd
+- takeScreenshot: 08-papelera
+- tapOn: "Empezar"
+- waitForAnimationToEnd
+- takeScreenshot: 09-permiso
