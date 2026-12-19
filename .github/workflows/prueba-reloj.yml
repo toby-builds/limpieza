@@ -1,0 +1,91 @@
+name: Prueba del reloj
+
+# Prueba de punta a punta del arreglo: crea una regla de 1 minuto sobre Descargas,
+# espera a que la alarma dispare sola y comprueba que el archivo se fue a la
+# papelera. No hay capturas: el resultado va en el registro de la corrida.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  prueba:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Codigo
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: APK
+        uses: actions/checkout@v5
+        with:
+          ref: apk
+          path: apkrama
+          persist-credentials: false
+
+      - name: Instalar Maestro
+        run: |
+          curl -Ls "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Emulador, regla de 1 minuto y comprobacion
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-boot-timeout: 1200
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: |
+            set -x
+            adb install -r apkrama/limpieza-1.5.apk
+            adb shell appops set com.toby.limpieza MANAGE_EXTERNAL_STORAGE allow
+            adb shell pm grant com.toby.limpieza android.permission.POST_NOTIFICATIONS || true
+            adb shell pm grant com.toby.limpieza android.permission.READ_MEDIA_IMAGES || true
+            adb shell pm grant com.toby.limpieza android.permission.READ_MEDIA_VIDEO || true
+
+            # Dos archivos de prueba en Descargas, con fecha de hace dos horas.
+            adb shell 'mkdir -p /sdcard/Downloads'
+            adb shell 'echo prueba-uno > /sdcard/Downloads/prueba-limpieza-uno.txt'
+            adb shell 'echo prueba-dos > /sdcard/Downloads/prueba-limpieza-dos.txt'
+            adb shell 'touch -t 202601010900 /sdcard/Downloads/prueba-limpieza-uno.txt /sdcard/Downloads/prueba-limpieza-dos.txt'
+            echo '=== ANTES ==='
+            adb shell ls -la /sdcard/Downloads
+
+            maestro test flujos/prueba-reloj.yaml || true
+            echo '=== REGLA GUARDADA ==='
+            adb shell dumpsys alarm | grep -i limpieza | head -5
+
+            # La alarma esta a 1 minuto: se le da minuto y medio.
+            sleep 95
+
+            echo '=== DESPUES (Descargas) ==='
+            adb shell ls -la /sdcard/Downloads
+            echo '=== PAPELERA DE LA APP ==='
+            adb shell 'ls -la /sdcard/Android/data/com.toby.limpieza/files/papelera' 2>&1
+            echo '=== INDICE DE LA PAPELERA ==='
+            adb shell 'cat /sdcard/Android/data/com.toby.limpieza/files/papelera/index.tsv' 2>&1
+            echo '=== AVISO DE LA APP ==='
+            adb shell dumpsys notification --noredact | grep -i -A2 'com.toby.limpieza' | head -20
+            echo '=== ALARMA DESPUES ==='
+            adb shell dumpsys alarm | grep -i limpieza | head -5
+
+      - name: Guardar el registro de la prueba
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          rm -rf "$RUNNER_TEMP/rama" && mkdir -p "$RUNNER_TEMP/rama"
+          printf 'Prueba del reloj de Limpieza 1.5, corrida %s.\n' "$GITHUB_RUN_ID" > "$RUNNER_TEMP/rama/LEEME.txt"
+          cd "$RUNNER_TEMP/rama"
+          git init -q -b prueba-reloj
+          git -c user.name='toby-builds' -c user.email='370488376+toby-builds@users.noreply.github.com' add -A
+          git -c user.name='toby-builds' -c user.email='370488376+toby-builds@users.noreply.github.com' commit -qm "Prueba del reloj"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" prueba-reloj || true

@@ -1,0 +1,32 @@
+appId: com.toby.limpieza
+---
+- launchApp:
+    clearState: true
+- tapOn: "Continuar"
+- waitForAnimationToEnd
+- tapOn: "Elegir otra carpeta…"
+- waitForAnimationToEnd
+- tapOn: "Downloads"
+- waitForAnimationToEnd
+- tapOn: "Use this folder"
+- waitForAnimationToEnd
+- tapOn: "Allow"
+- waitForAnimationToEnd
+- tapOn: "Continuar"
+- waitForAnimationToEnd
+- tapOn: "Otra cantidad…"
+- waitForAnimationToEnd
+- eraseText
+- inputText: "1"
+- tapOn: "minutos"
+- tapOn: "Listo"
+- waitForAnimationToEnd
+- tapOn: "Continuar"
+- waitForAnimationToEnd
+- tapOn: "Empezar"
+- waitForAnimationToEnd
+- tapOn:
+    text: "Allow"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: regla-guardada
