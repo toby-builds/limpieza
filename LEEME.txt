@@ -1,0 +1,5 @@
+Limpieza 1.5 (versionCode 6), paquete com.toby.limpieza.
+Compilada por GitHub Actions, corrida 50542134561.
+sha256: 6fe7dcff43141b1a01b7fc58f7d67b33866245aefe7e18f730bc291d92cac74e
+Certificado de firma SHA-256: ded42ea79503d6662518a61ad80146d537541599ddfe2e314b10439a8c76366a
+package: name='com.toby.limpieza' versionCode='6' versionName='1.5' platformBuildVersionName='14' platformBuildVersionCode='34' compileSdkVersion='34' compileSdkVersionCodename='14'
