@@ -46,6 +46,15 @@ jobs:
             adb shell pm grant com.toby.limpieza android.permission.POST_NOTIFICATIONS || true
             adb shell pm grant com.toby.limpieza android.permission.READ_MEDIA_IMAGES || true
             adb shell pm grant com.toby.limpieza android.permission.READ_MEDIA_VIDEO || true
+            # Fotos de prueba para que el asistente tenga un album que elegir.
+            adb shell 'mkdir -p /sdcard/DCIM/Camera'
+            for i in 1 2 3; do
+              adb shell "screencap -p /sdcard/DCIM/Camera/foto$i.png"
+              adb shell "am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/DCIM/Camera/foto$i.png" >/dev/null 2>&1 || true
+            done
+            sleep 2
+            echo '=== ALBUMES ==='
+            adb shell content query --uri content://media/external/images/media --projection _id 2>&1 | head -5
             mkdir -p capturas
             cd capturas
             maestro test ../flujos/capturas-limpieza.yaml || true
