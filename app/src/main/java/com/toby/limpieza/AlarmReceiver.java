@@ -24,12 +24,40 @@ public class AlarmReceiver extends BroadcastReceiver {
 
         // 2) La limpieza va en un servicio en primer plano: a un receptor el
         //    sistema solo le da unos segundos y con muchos archivos se cortaba.
+        boolean arrancado = false;
         try {
             Intent svc = new Intent(app, CleanupService.class);
             svc.putExtra("ruleId", ruleId);
             app.startForegroundService(svc);
-        } catch (Throwable t) {
-            Notifier.error(app, t);
+            arrancado = true;
+        } catch (Throwable ignored) {
+            arrancado = false;
+        }
+
+        // 3) Si el telefono no deja arrancar el servicio (bateria muy agresiva),
+        //    se limpia aqui mismo, aunque sea con el margen corto del receptor.
+        if (!arrancado) {
+            final PendingResult pr = goAsync();
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        RuleStore store = new RuleStore(app);
+                        Rule r = store.find(ruleId);
+                        if (r != null) {
+                            Cleaner.Result res = Cleaner.run(app, r);
+                            r.lastRunAt = System.currentTimeMillis();
+                            r.lastResult = res.lineFor(r.foldersShort(), r.ageLabel());
+                            store.save(r);
+                            Notifier.done(app, res.lineFor(r.foldersShort(), r.ageLabel()));
+                        }
+                    } catch (Throwable t) {
+                        Notifier.error(app, t);
+                    } finally {
+                        pr.finish();
+                    }
+                }
+            }).start();
         }
     }
 }
